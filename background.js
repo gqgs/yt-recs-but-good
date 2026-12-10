@@ -435,7 +435,7 @@ async function runApiSync() {
   void authorization.catch(() => {});
   try {
     await syncStatus('auth',
-      'Waiting for Google authorization. Look for a separate Brave sign-in window.');
+      'Checking Google authorization. If consent is needed, look for the separate browser sign-in window.');
     const token = await authorization;
     await syncStatus('likes', 'Importing your most recent 1,000 liked videos…');
     const likes = await fetchLikedVideos(token);
