@@ -41,7 +41,7 @@ setting to switch back.
 To import likes and subscribed-channel uploads without scrolling, follow the
 [YouTube API setup guide](docs/youtube-api.md). This requires your own Google
 OAuth client and read-only authorization. Once authorized, Home can check for new
-uploads when you visit, at most once an hour by default. There is no background polling.
+uploads when you visit, at most once an hour by default. There is no background polling. On Linux, the optional desktop OAuth helper renews authorization through your OS keyring instead of asking you to authorize every browser session.
 
 ## Privacy
 

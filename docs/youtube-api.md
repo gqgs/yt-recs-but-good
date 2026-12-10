@@ -38,6 +38,51 @@ else's OAuth client.
 flow uses `chrome.identity.launchWebAuthFlow()` with an HTTPS callback to avoid
 the `getAuthToken()` error: `Custom URI scheme is not supported on Chrome apps`.
 
+## Optional persistent authorization on Linux
+
+The Brave-compatible browser-only flow remains available with the existing
+Web application client ID. To avoid manual authorization after daily browser
+restarts or access-token expiry, use the optional **desktop OAuth helper**.
+
+1. In the same Google Cloud project, create a separate **Desktop app** OAuth
+   client in [Clients](https://console.cloud.google.com/auth/clients). Download
+   the client JSON locally. Do not paste its contents into chat or commit it.
+2. In [Audience](https://console.cloud.google.com/auth/audience), check the
+   publishing status. External apps in **Testing** normally receive refresh
+   tokens that expire after seven days. For ongoing personal use, consider
+   moving to **In production** only if Google's consent/review requirements
+   allow it. This does not make your YouTube data public.
+3. On Linux, ensure your desktop has a functioning Secret Service keyring and
+   `secret-tool` (libsecret). From this extension checkout, run:
+
+   ```sh
+   python3 native/install.py --browser brave \
+     --extension-id YOUR_EXTENSION_ID \
+     --client-json "$HOME/Downloads/YOUR_DESKTOP_CLIENT.json"
+   ```
+
+   The installer registers exactly the named extension and stores the desktop
+   client configuration with mode 0600 outside the repository. It does not
+   start a network service. You can remove the source download after setup.
+4. Reload the extension and YouTube. Then click **Sync from YouTube API** once
+   and choose the same Google account and YouTube channel. Google opens in
+   your normal desktop browser. The helper uses the supported Desktop app
+   loopback redirect, PKCE (S256), state validation, and read-only scope.
+5. The refresh token is stored in your desktop keyring, never in the extension.
+   Subsequent Home refreshes and browser restarts obtain fresh access tokens
+   silently through native messaging. If the grant is revoked or expires,
+   authorize again from the popup; keyring failures are reported separately.
+   A full local-data reset also forgets the grant stored in the keyring.
+
+To return to the browser-only flow, remove the host registration
+`~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/org.gqgs.yt_recs_oauth.json`
+(or corresponding Chromium/Chrome directory) and reload. No recommendation
+data or old Web application client needs to be deleted. You can also remove
+the grant via the Google Account connections page.
+
+See [Google Desktop app OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)
+and [Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
+
 ## Full manual import
 
 **Sync from YouTube API** imports up to:
@@ -106,17 +151,14 @@ See [troubleshooting](troubleshooting.md) for stalled refreshes or authorization
 
 ## Authorization and security
 
-The current client-only flow uses Google's implicit access-token response with
+The fallback client-only flow uses Google's implicit access-token response with
 OAuth state validation, an extension-owned HTTPS redirect, and read-only scope.
 The short-lived token and expiry live in `chrome.storage.session`, not persistent
-`chrome.storage.local`. There is no client secret or refresh token in the
+`chrome.storage.local`. The fallback has no refresh token in the
 extension, and no OAuth token is sent to a project server. A browser restart or
 expiry can require manual authorization again.
 
-Google discourages the implicit flow for modern production applications. This
-is a personal experiment. Before broad distribution, replace it with a
-production-approved architecture, such as a supported authorization-code/PKCE
-flow or trusted token exchange, and complete any required Google review. Review
+Google discourages the implicit flow for modern production applications. The optional Linux helper instead uses the supported Desktop app authorization-code/PKCE flow, with refresh tokens in the OS keyring. Broad distribution still requires appropriate Google review and consent configuration. Review
 YouTube API Services policies, including data-retention and refresh obligations.
 
 Google consent configuration, quota, or browser behavior may still prevent sync;

@@ -90,3 +90,41 @@ test('stalled interactive Brave authorization times out without caching credenti
   }), /authorization timed out/i);
   assert.deepEqual(scratch, {});
 });
+
+test('native helper renews access and caches only a short-lived access token', async () => {
+  const cache = {};
+  const storage = {
+    async get(k) { return { [k]: cache[k] }; },
+    async set(v) { Object.assign(cache, v); }
+  };
+  const calls = [];
+  const nativeRuntime = {
+    async sendNativeMessage(host, message) {
+      calls.push({ host, message });
+      return { ok: true, token: 'synthetic-access-' + calls.length, expiresInSeconds: 3600 };
+    }
+  };
+  const id = identity();
+  const args = { identity: id, sessionStorage: storage, manifest, nativeRuntime, now: () => NOW };
+  assert.equal(await getGoogleAccessToken({ ...args, interactive: true }), 'synthetic-access-1');
+  assert.equal(await getGoogleAccessToken(args), 'synthetic-access-1');
+  assert.equal(await getGoogleAccessToken({ ...args, now: () => NOW + 3700000 }), 'synthetic-access-2');
+  assert.equal(id.calls.length, 0);
+  assert.deepEqual(calls.map(c => c.message), [
+    { action: 'get_token', interactive: true }, { action: 'get_token', interactive: false }
+  ]);
+  assert.equal(cache[TOKEN_KEY].expiresAt, NOW + 3700000 + 3600000);
+  assert.equal(Object.keys(cache[TOKEN_KEY]).sort().join(','), 'clientId,expiresAt,token');
+});
+
+test('missing native host uses legacy Brave flow; explicit native grant errors never trigger fallback', async () => {
+  const storage = { async get() { return {}; }, async set() {} };
+  const id = identity();
+  const args = { identity: id, manifest, sessionStorage: storage, createState: () => state };
+  const absent = { async sendNativeMessage() { throw new Error('Specified native messaging host not found.'); } };
+  assert.equal(await getGoogleAccessToken({ ...args, nativeRuntime: absent, interactive: true }), 'test-access-token');
+  assert.equal(id.calls.length, 1);
+  const revoked = { async sendNativeMessage() { return { ok: false, code: 'needs_auth', error: 'Google authorization expired or was revoked; authorize again.' }; } };
+  await assert.rejects(getGoogleAccessToken({ ...args, nativeRuntime: revoked }), /revoked/);
+  assert.equal(id.calls.length, 1);
+});
